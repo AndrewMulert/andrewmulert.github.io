@@ -83,7 +83,13 @@ router.post('/', async (req, res) => {
     const swearWordsString = process.env.SWEAR_WORDS;
     const swearWords = swearWordsString.split(',');
 
-    const { fname, lname, email, tel, msg } = req.body;
+    const { fname, lname, email, tel, msg, website } = req.body;
+
+    const cleanFname = (fname || '').trim();
+    const cleanLname = (lname || '').trim();
+    const cleanEmail = (email || '').trim();
+    const cleanTel = (tel || '').trim();
+    const cleanMsg = (msg || '').trim();
 
     const lowerCaseMsg = msg.toLowerCase();
     const lowerCaseFname = fname.toLowerCase();
@@ -95,7 +101,14 @@ router.post('/', async (req, res) => {
     const lnameContainsSwears = swearWords.some(word => lowerCaseLname.includes(word));
     const emailDomain = email.split('@')[1]?.toLowerCase();
     const blockedDomains = ['immenseignite.info'];
+    const blockedNames = ['robertlok'];
     const gibberishRegex = /[^aeiouy\s]{7,}/i;
+    const serverPhonePattern = /^(?:\(?\d{3}\)?[-.\s]?){2}\d{4}$/;
+
+    const silentDrop = (reason) => {
+        console.log(`Silently blocked span (${reason}) from:`, cleanEmail);
+        return res.status(200).json({ message: 'Thank you for your message! Your email has been sent.'})
+    }
 
     if (!fname || fname.length < 2){
         return res.status(400).json({ message: "A first name is required."});
@@ -133,9 +146,18 @@ router.post('/', async (req, res) => {
         console.log(`Blocked submission from banned domain: ${email}`);
         return res.status(400).json({ message: "Your message could not be sent." });
     }
+    if (blockedNames.includes(lowerCaseFname) || blockedNames.includes(lowerCaseLname) || lowerCaseFname === lowerCaseLname) {
+        return silentDrop('blocked or duplicate name');
+    }
     if (gibberishRegex.test(fname) || gibberishRegex.test(lname) || gibberishRegex.test(msg)) {
         console.log('Blocked suspected automated gibberish submission.');
         return res.status(400).json({ message: "Your message was flagged as automated spam." });
+    }
+    if (cleanTel && !serverPhonePattern.test(cleanTel)) {
+        return silentDrop('invalid phone format');
+    }
+    if (website && website.trim() !== '') {
+        return silentDrop('honeypot triggered');
     }
 
     try {
